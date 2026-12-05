@@ -168,7 +168,10 @@ whether using one is legal where you live, and allowed by that service, is yours
 
 ## Updating
 
-YouTube changes often, so yt-dlp does too. The image is rebuilt weekly, and on any day a new yt-dlp comes out.
+YouTube changes often, so yt-dlp does too. The image is rebuilt weekly, and whenever a new yt-dlp has been out for
+three days. That wait applies to everything the image takes from PyPI, so a bad release has time to be spotted and
+pulled before it reaches your helper; when a site breaks and the fix can't wait, the image can be rebuilt sooner.
+The tests run inside every image before it is published.
 The site marks a helper as out of date when its yt-dlp is more than 30 days old. To update:
 
 ```sh
@@ -221,7 +224,8 @@ python -m pytest -q
 ```
 
 The tests use a fake site and a fake yt-dlp; they don't touch the network (one convert test runs a real ffmpeg
-when there is one). See [AGENTS.md](AGENTS.md) for the rules
+when there is one). To run them inside the image the way the image workflow does:
+`docker build --target test .` See [AGENTS.md](AGENTS.md) for the rules
 for changes.
 
 ## Licence

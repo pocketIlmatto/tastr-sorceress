@@ -4,4 +4,7 @@
 !LICENSE
 !NOTICE
 !tastr_sorceress/
-tastr_sorceress/__pycache__/
+!image/requirements.txt
+!tests/
+!examples/plugin/
+**/__pycache__/

@@ -5,6 +5,14 @@ name: image
 # - weekly, to pick up base image and dependency fixes,
 # - daily, but only when PyPI has a yt-dlp the last image doesn't have
 #   (YouTube changes often and old yt-dlp versions stop working).
+#
+# Cooldown: a build takes nothing from PyPI that is younger than COOLDOWN_DAYS: the newest yt-dlp
+# uploaded before that cutoff, and its helper libraries as they were then (pip --uploaded-prior-to).
+# A bad release usually gets spotted and pulled within that time. When a site breaks and the fix
+# can't wait, run this workflow by hand with a shorter cooldown (0 takes the newest).
+#
+# Before anything is pushed, the test suite runs inside the built image (amd64), the installed
+# versions are checked on both platforms, and the image starts the way compose.yaml runs it.
 on:
   push:
     branches: [main]
@@ -12,6 +20,12 @@ on:
     - cron: "23 4 * * 1" # weekly rebuild
     - cron: "41 6 * * *" # daily yt-dlp check
   workflow_dispatch:
+    inputs:
+      cooldown_days:
+        description: Days a PyPI release must be out before it is used (0 = newest; for urgent site fixes)
+        type: choice
+        options: ["3", "2", "1", "0"]
+        default: "3"
 
 permissions: {}
 
@@ -29,6 +43,7 @@ jobs:
       packages: read
     outputs:
       yt_dlp: ${{ steps.check.outputs.yt_dlp }}
+      cutoff: ${{ steps.check.outputs.cutoff }}
       build: ${{ steps.check.outputs.build }}
     steps:
       - name: Log in to GHCR (read only)
@@ -37,18 +52,41 @@ jobs:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
-      - name: Find the newest yt-dlp and whether to build
+      - name: Pick the yt-dlp to build with, and whether to build
         id: check
         env:
           DAILY_ONLY: ${{ github.event_name == 'schedule' && github.event.schedule == '41 6 * * *' }}
+          COOLDOWN_DAYS: ${{ inputs.cooldown_days || '3' }}
         run: |
           set -euo pipefail
-          version="$(curl -fsSL --retry 3 https://pypi.org/pypi/yt-dlp/json | jq -r '.info.version')"
+          case "$COOLDOWN_DAYS" in
+            [0-9]) ;;
+            *) echo "Unexpected cooldown" >&2; exit 1 ;;
+          esac
+          now="$(date -u +%s)"
+          cutoff_s=$((now - COOLDOWN_DAYS * 86400))
+          cutoff="$(date -u -d "@$cutoff_s" +%Y-%m-%dT%H:%M:%SZ)"
+          curl -fsSL --retry 3 https://pypi.org/pypi/yt-dlp/json > "$RUNNER_TEMP/yt-dlp.json"
+          # The newest plain release (no dev or pre-releases), none of whose files is yanked,
+          # whose last file was uploaded before the cutoff.
+          version="$(jq -r --argjson cutoff "$cutoff_s" '
+            .releases | to_entries
+            | map(select(.key | test("^[0-9]+(\\.[0-9]+){1,3}$")))
+            | map(select((.value | length) > 0 and all(.value[]; .yanked | not)))
+            | map({v: .key, t: (.value | map(.upload_time_iso_8601 | sub("\\.[0-9]+Z$"; "Z") | fromdateiso8601) | max)})
+            | map(select(.t < $cutoff))
+            | sort_by(.t) | last | .v // ""' "$RUNNER_TEMP/yt-dlp.json")"
           if ! printf '%s' "$version" | grep -Eq '^[0-9]+(\.[0-9]+){1,3}$'; then
-            echo "Unexpected yt-dlp version from PyPI" >&2
+            echo "No usable yt-dlp release on PyPI before $cutoff" >&2
             exit 1
           fi
+          newest="$(jq -r '.info.version' "$RUNNER_TEMP/yt-dlp.json")"
+          if [ "$newest" != "$version" ]; then
+            echo "yt-dlp $newest is younger than $COOLDOWN_DAYS days; using $version."
+          fi
+          echo "Cooldown $COOLDOWN_DAYS days: nothing uploaded to PyPI after $cutoff; yt-dlp $version."
           echo "yt_dlp=$version" >> "$GITHUB_OUTPUT"
+          echo "cutoff=$cutoff" >> "$GITHUB_OUTPUT"
           build=true
           if [ "$DAILY_ONLY" = "true" ]; then
             # Every image is also tagged yt-dlp-<version>; if that tag exists, nothing is new.
@@ -82,16 +120,56 @@ jobs:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
+      # The same builder runs every step below, so the pushed image reuses the layers that
+      # were tested rather than installing again.
+      - name: Test inside the image (amd64)
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          target: test
+          platforms: linux/amd64
+          pull: true
+          build-args: |
+            YT_DLP_VERSION=${{ needs.check.outputs.yt_dlp }}
+            UPLOADED_PRIOR_TO=${{ needs.check.outputs.cutoff }}
+      - name: Check versions inside the image (arm64)
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          target: smoke
+          platforms: linux/arm64
+          build-args: |
+            YT_DLP_VERSION=${{ needs.check.outputs.yt_dlp }}
+            UPLOADED_PRIOR_TO=${{ needs.check.outputs.cutoff }}
+      - name: Load the image (amd64)
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          target: runtime
+          platforms: linux/amd64
+          load: true
+          tags: tastr-sorceress:smoke
+          build-args: |
+            YT_DLP_VERSION=${{ needs.check.outputs.yt_dlp }}
+            UPLOADED_PRIOR_TO=${{ needs.check.outputs.cutoff }}
+      - name: Start the image the way compose.yaml runs it
+        run: |
+          set -euo pipefail
+          docker run --rm --read-only --cap-drop ALL --security-opt no-new-privileges:true \
+            --network none --tmpfs /tmp:mode=1777 tastr-sorceress:smoke --version
+          docker run --rm --read-only --cap-drop ALL --security-opt no-new-privileges:true \
+            --network none --tmpfs /tmp:mode=1777 --entrypoint yt-dlp tastr-sorceress:smoke --version
       - name: Build and push
         id: build
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: .
+          target: runtime
           platforms: linux/amd64,linux/arm64
           push: true
-          pull: true
           build-args: |
             YT_DLP_VERSION=${{ needs.check.outputs.yt_dlp }}
+            UPLOADED_PRIOR_TO=${{ needs.check.outputs.cutoff }}
           tags: |
             ${{ env.IMAGE }}:latest
             ${{ env.IMAGE }}:sha-${{ github.sha }}
