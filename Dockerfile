@@ -1,7 +1,7 @@
 # syntax=docker/dockerfile:1
 # python:3.12-slim, pinned by digest (multi-arch index: linux/amd64, linux/arm64 and more).
 # Dependabot moves the digest (after a cooldown) so OS security fixes arrive.
-FROM python:3.12-slim@sha256:191083cdf6c7bda8c76158983163ead5d5cf7b77cf3033e805bb0f5296f51b4b AS runtime
+FROM python:3.12-slim@sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016 AS runtime
 
 # The image workflow passes the yt-dlp version it picked on PyPI (empty means the newest), and a
 # cutoff time: nothing uploaded to PyPI after it is installed, so yt-dlp's helper libraries get the
