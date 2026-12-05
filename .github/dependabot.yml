@@ -1,0 +1,34 @@
+# Keeps the image's pinned inputs current. Each update waits out a cooldown first, so a bad
+# release has time to be spotted and pulled before it is proposed here.
+version: 2
+updates:
+  # The python:3.12-slim digest in the Dockerfile (Debian and CPython security fixes).
+  - package-ecosystem: docker
+    directory: /
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 3
+    ignore:
+      # Stay on Python 3.12 until someone moves it on purpose; only the digest moves.
+      - dependency-name: python
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]
+
+  # pip and deno, pinned in image/requirements.txt.
+  - package-ecosystem: pip
+    directory: /image
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+
+  # The actions in .github/workflows, pinned by commit.
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+    groups:
+      actions:
+        patterns: ["*"]
