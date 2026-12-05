@@ -87,3 +87,6 @@ COPY tests /checks/tests
 COPY examples/plugin /checks/examples/plugin
 USER 10001:10001
 RUN cd /checks && python -m pytest -q -p no:cacheprovider
+
+# The last stage is what a plain `docker build .` makes: the runtime image, without the checks.
+FROM runtime
