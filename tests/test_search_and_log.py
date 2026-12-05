@@ -132,7 +132,18 @@ def test_a_job_without_a_link_and_not_a_search_is_refused(site, settings, paired
 
 # ---- the job's log on the site ----
 
-def test_each_step_is_sent_to_the_site(site, settings, paired, make_worker, fake_ydl):
+@pytest.fixture
+def at_info():
+    """The level the helper runs at (cli.py). A test run's root logger starts at WARNING, so without this a test
+    that expects info lines passes only after another test happened to start the helper's own logging."""
+    root = logging.getLogger()
+    old = root.level
+    root.setLevel(logging.INFO)
+    yield
+    root.setLevel(old)
+
+
+def test_each_step_is_sent_to_the_site(site, settings, paired, make_worker, fake_ydl, at_info):
     fake_ydl.payload = b"x" * (3 << 20)
     site.add_job()
     make_worker(fetcher=functools.partial(fetch, ydl_class=fake_ydl)).step()
@@ -159,7 +170,7 @@ def test_verbose_sends_debug_lines_too(site, settings, paired, make_worker, fake
     assert any(line["level"] == "debug" and line["text"].startswith("Job job1: sha256") for line in site.logs["job1"])
 
 
-def test_a_site_without_the_log_route_still_gets_the_job(site, settings, paired, make_worker, fake_ydl):
+def test_a_site_without_the_log_route_still_gets_the_job(site, settings, paired, make_worker, fake_ydl, at_info):
     fake_ydl.payload = b"x" * 1000
     site.override["POST /jobs/job1/log"] = (404, {"error": "not_found"})
     site.add_job()
@@ -234,3 +245,49 @@ def test_the_log_backs_off_when_the_site_asks():
         root.setLevel(old)
     assert len(client.calls) == 1  # nothing more sent during the pause the site asked for
     assert site_log.dropped == 61 and site_log.sent == 0
+
+
+# ---- request sizes (docs/api.md, Basics) ----
+
+JSON_MAX = 64 * 1024  # the most a JSON body may be,
+LOG_MAX = 512 * 1024  # and on a job's log
+
+
+def test_every_call_states_its_size_and_json_bodies_stay_small(site, settings, make_worker, fake_ydl, at_info):
+    """Every kind of call the helper makes with a body: pairing, the heartbeat, parts, the log, done and failed."""
+    fake_ydl.payload = b"x" * (11 << 20)  # three parts
+    site.add_job()
+    site.add_job("job2", url="https://example.com/not-on-the-allowlist")
+    worker = make_worker(fetcher=functools.partial(fetch, ydl_class=fake_ydl))
+    worker.step()  # no key yet, so it pairs first
+    worker.step()
+    assert site.done["job1"] and site.failed["job2"]["reason"] == "not_allowed"
+    assert site.logs["job1"] and site.logs["job2"]  # both jobs sent their lines
+    sent = [r for r in site.requests if r["method"] != "GET"]
+    kinds = {r["path"].rsplit("/", 1)[-1] for r in sent}
+    assert kinds >= {"start", "poll", "heartbeat", "1", "2", "3", "log", "done", "failed"}
+    for r in sent:
+        headers = {name.lower(): value for name, value in r["headers"].items()}
+        assert headers.get("content-length") == str(len(r["raw"])), r["path"]
+        assert "transfer-encoding" not in headers, r["path"]
+        if "/parts/" not in r["path"]:
+            assert len(r["raw"]) <= (LOG_MAX if r["path"].endswith("/log") else JSON_MAX), r["path"]
+
+
+def test_the_fullest_log_call_fits_what_the_site_takes(site, paired, at_info):
+    """As many lines as one call carries, each as long as a line gets and written the longest way JSON has (12 bytes
+    for a character outside the basic plane)."""
+    from tastr_sorceress.api import Client
+    from tastr_sorceress.joblog import PER_CALL, TEXT, SiteLog
+
+    log = logging.getLogger("tastr_sorceress.fetch")
+    # With a long send_every_s the first call goes when PER_CALL lines wait: a call as full as one gets.
+    with SiteLog(Client(site.url, key="sor_good", timeout=10), "job1", send_every_s=60, finish_s=5):
+        for _ in range(PER_CALL * 2):
+            log.info("%s", "\U0001f3b5" * (TEXT * 4), extra={"step": "s" * 40})
+    calls = [r for r in site.requests if r["path"].endswith("/jobs/job1/log")]
+    assert sum(len(r["json"]["lines"]) for r in calls) == PER_CALL * 2
+    fullest = max(calls, key=lambda r: len(r["raw"]))
+    assert len(fullest["json"]["lines"]) == PER_CALL
+    assert all(len(line["text"]) == TEXT for line in fullest["json"]["lines"])
+    assert PER_CALL * TEXT * 12 < len(fullest["raw"]) <= LOG_MAX

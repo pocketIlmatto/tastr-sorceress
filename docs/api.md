@@ -1,4 +1,4 @@
-# tastr-sorceress API contract, v1 (2026-11-25; job log and search jobs 2026-11-26)
+# tastr-sorceress API contract, v1 (2026-11-25; job log and search jobs 2026-11-26; body sizes 2026-12-03)
 
 The HTTP contract between a Tastr site and this helper. The site implements the same contract, so change it only
 together with the site.
@@ -14,6 +14,10 @@ together with the site.
   anywhere, a host with characters other than letters, digits, dots and hyphens, userinfo, and ports other than 443.
   The helper checks the same.
 - JSON in and out (except part bodies). Errors: `{"error": "<code>", "detail": "<sentence>"}`.
+- A request with a body states its `Content-Length`; bodies are never chunked. A JSON body is at most 64 KiB, or
+  512 KiB on `/jobs/<id>/log` (a part's own limit is `part_bytes`). A site may answer a larger body with 413
+  `{"error":"body_too_large"}`, and a body with no stated size with 411 `{"error":"length_required"}`, before it
+  reads any of it. The helper's own calls fit; its tests check the fullest of them.
 - Off unless the site has helpers switched on: then every route answers 404.
 - User-Agent: `tastr-sorceress/<version>`.
 
