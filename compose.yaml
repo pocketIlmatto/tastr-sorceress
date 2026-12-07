@@ -5,6 +5,8 @@ services:
     restart: unless-stopped
     environment:
       TASTR_URL: https://tastr.example.com  # your Tastr site (https only)
+      # With the Tastr Mac app on this machine instead: the address its Settings > Fetchers shows, like
+      # TASTR_URL: http://host.docker.internal:47815
       SORCERESS_NAME: Pi in the hall        # how this helper is listed on the site
     read_only: true
     cap_drop: [ALL]

@@ -9,7 +9,7 @@ from typing import Callable
 from . import __version__
 from .api import Client, NetworkError
 from .backoff import Backoff
-from .config import Settings
+from .config import Settings, is_local_app
 from .keystore import KEY_PREFIX
 
 log = logging.getLogger(__name__)
@@ -27,15 +27,19 @@ def confirm_url(settings: Settings, confirm_path: object) -> str:
     return settings.url + path
 
 
-def show_code(code: str, url: str, expires_s: float, out: Callable[[str], None]) -> None:
+LOCAL_APP_WHERE = "the Tastr app on this machine: Settings, then Fetchers"
+
+
+def show_code(code: str, url: str, expires_s: float, out: Callable[[str], None], *, local_app: bool = False) -> None:
     minutes = max(1, round(expires_s / 60))
     bar = "=" * 64
     out(
         "\n".join(
             [
                 bar,
-                "  Pair this helper with your Tastr account:",
-                f"    1. Open   {url}",
+                "  Pair this helper with the Tastr app:" if local_app else "  Pair this helper with your Tastr account:",
+                # The app's address for helpers serves no pages, so there is no link to give: the code is typed in the app.
+                f"    1. Open   {LOCAL_APP_WHERE if local_app else url}",
                 f"    2. Enter  {code}",
                 f"  The code works for about {minutes} minutes; a new one follows if it runs out.",
                 bar,
@@ -87,7 +91,7 @@ def pair(
         except (TypeError, ValueError):
             expires_s = 600.0
         url = confirm_url(settings, data.get("confirm_path"))
-        show_code(data["code"], url, expires_s, out)
+        show_code(data["code"], url, expires_s, out, local_app=is_local_app(settings.url))
 
         key = _poll(client, data, expires_s, sleep=sleep, clock=clock, poll_interval=poll_interval)
         if key:
