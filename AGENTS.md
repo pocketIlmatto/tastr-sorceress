@@ -31,7 +31,8 @@ guardrails that hold whatever the config says.
 
 By default, with no config file:
 
-- It talks only to the configured Tastr site (`TASTR_URL`, https only) and the music sites it fetches from: no
+- It talks only to the configured Tastr site (`TASTR_URL`, https only; the one exception is the Tastr app on the
+  same machine, below) and the music sites it fetches from: no
   storage, compute or telemetry services, no redirects followed on calls to the site, no connections from a fetch
   to private or local addresses (yt-dlp may follow the music sites' redirects to their media hosts), no open ports.
 - It fetches with the built-in `yt-dlp` source only, limited to the extractors for allowlisted sites (never the
@@ -60,6 +61,9 @@ Always, for every source and step, built-in or not (`tastr_sorceress/pipeline.py
   Deno for YouTube). No new runtime dependencies without a good reason; add any with terms of their own to
   [NOTICE](NOTICE). Don't ship plugins for other download services in this repository; the example in `examples/`
   stays a local-folder example.
+- Plain `http://` is only for the Tastr app on the same machine (`config.LOCAL_APP_HOSTS`: 127.0.0.1, localhost,
+  host.docker.internal, with a port). Don't widen that list without the owner: the key travels in the clear there.
+  `api.py` connects for it only to a loopback or private address and with no proxy; every other site stays https.
 - Back off on errors; never hammer the site.
 - Workflows: least-privilege `permissions:` per job, third-party actions pinned by full commit SHA, and never
   interpolate `${{ github.event.* }}` text into `run:`.

@@ -1,11 +1,15 @@
 """A small HTTP client for the Tastr helper API (docs/api.md).
 
 It talks only to the one site it was given, never follows redirects, and never
-sends the key anywhere else.
+sends the key anywhere else. The site is reached over https; the one exception is the
+Tastr app on this machine (config.LOCAL_APP_HOSTS), reached over plain http, and then
+only at a loopback or private address and never through a proxy.
 """
 
 from __future__ import annotations
 
+import http.client
+import ipaddress
 import json
 import socket
 import ssl
@@ -53,6 +57,37 @@ class _NoRedirects(urllib.request.HTTPRedirectHandler):
         return None  # urllib then reports the 3xx as an error response
 
 
+class NotLocal(OSError):
+    """The local app's name resolved to no loopback or private address."""
+
+
+class _LocalOnlyConnection(http.client.HTTPConnection):
+    """A plain-http connection that is made only to a loopback or private address. The local app's names
+    (127.0.0.1, localhost, host.docker.internal) should never be anything else; if a network's DNS says
+    otherwise, the key must not go there in the clear."""
+
+    def connect(self) -> None:
+        last: OSError | None = None
+        for _family, _type, _proto, _canon, sockaddr in socket.getaddrinfo(self.host, self.port, type=socket.SOCK_STREAM):
+            ip = str(sockaddr[0]).split("%", 1)[0]
+            addr = ipaddress.ip_address(ip)
+            if addr.is_global or addr.is_link_local or not (addr.is_loopback or addr.is_private):
+                continue
+            try:
+                self.sock = socket.create_connection((ip, self.port), self.timeout)
+                return
+            except OSError as e:
+                last = e
+        if last is not None:
+            raise last
+        raise NotLocal(f"{self.host} is not an address on this machine or its private network")
+
+
+class _LocalOnlyHandler(urllib.request.HTTPHandler):
+    def http_open(self, req):  # noqa: D102
+        return self.do_open(_LocalOnlyConnection, req)
+
+
 class _Slice:
     """Reads at most `length` bytes of a file, from its current position, in small blocks."""
 
@@ -79,6 +114,9 @@ class Client:
         handlers: list[urllib.request.BaseHandler] = [_NoRedirects()]
         if site_url.startswith("https://"):
             handlers.append(urllib.request.HTTPSHandler(context=ssl.create_default_context()))
+        else:
+            # The Tastr app on this machine: straight to it, whatever proxy the environment names.
+            handlers += [urllib.request.ProxyHandler({}), _LocalOnlyHandler()]
         self._opener = urllib.request.build_opener(*handlers)
 
     def call(

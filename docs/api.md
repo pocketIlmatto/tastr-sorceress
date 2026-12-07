@@ -1,10 +1,17 @@
-# tastr-sorceress API contract, v1 (2026-11-25; job log and search jobs 2026-11-26; body sizes 2026-12-03)
+# tastr-sorceress API contract, v1 (2026-11-25; job log and search jobs 2026-11-26; body sizes 2026-12-03; the app on the same machine 2026-12-07)
 
 The HTTP contract between a Tastr site and this helper. The site implements the same contract, so change it only
 together with the site.
 
 ## Basics
 - Base URL: `https://<tastr host>/pub/sorceress/v1`. Routes under `/pub/` are public; auth is the helper key.
+- **The Tastr app on the same machine** is the one base URL over plain http: `http://127.0.0.1:<port>`,
+  `http://localhost:<port>` or `http://host.docker.internal:<port>` (the app's fetcher port; it shows the address).
+  The app binds that port on 127.0.0.1 only, answers nothing there but these routes (404 `not_found` for the rest),
+  and answers only to those three Host names (400 `unknown_host` for others). The helper takes `http://` for no
+  other host, connects only when the name resolves to a loopback or private address, and uses no proxy. The routes,
+  keys and pairing are the same; the person types the code in the app's Settings, so the helper names the app
+  instead of printing `confirm_path` as a link. A helper on another machine can't pair with the app.
 - Helper auth: `Authorization: Bearer <key>` on everything except `pair/*`. Key = 32 random bytes, urlsafe base64,
   prefixed `sor_`. Server stores only sha256(key). Unknown or revoked key -> 401 `{"error":"unpaired"}`; the helper
   stops, deletes its key and starts pairing again. A person the site's admin has switched off -> 403

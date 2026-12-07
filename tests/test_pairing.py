@@ -1,3 +1,4 @@
+from dataclasses import replace
 import os
 import stat
 
@@ -9,11 +10,14 @@ from tastr_sorceress.pairing import confirm_url, pair
 
 def test_pairing_shows_code_and_returns_key(site, settings, rec):
     site.poll_script.extend(["waiting", "waiting", "paired"])
-    key = pair(Client(settings.url), settings, sleep=rec.sleep, out=rec.out, poll_interval=3.0)
+    # The fake site listens on 127.0.0.1, which a helper takes for the Tastr app (test_local_app.py); the settings
+    # name an https site here, so this is the message for a site.
+    on_a_site = replace(settings, url="https://tastr.example.com")
+    key = pair(Client(site.url), on_a_site, sleep=rec.sleep, out=rec.out, poll_interval=3.0)
     assert key == "sor_key1"
     shown = "\n".join(rec.lines)
     assert "HXKM-4TQR" in shown
-    assert f"{site.url}/bank/sorceress" in shown
+    assert "https://tastr.example.com/bank/sorceress" in shown
     start = [r for r in site.requests if r["path"].endswith("/pair/start")][0]
     assert start["json"]["name"] == "test helper"
     assert start["json"]["version"] == __version__

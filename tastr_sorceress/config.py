@@ -41,22 +41,42 @@ class Settings:
         )
 
 
+# The Tastr app on this machine: the only addresses reached over plain http. 127.0.0.1 and localhost are the machine
+# itself; host.docker.internal is how a container reaches its host on Docker Desktop. The connection is also checked
+# when it is made (api.py): it goes only to a loopback or private address, never a public one.
+LOCAL_APP_HOSTS = ("127.0.0.1", "localhost", "host.docker.internal")
+LOCAL_APP_HELP = ("the Tastr app on this machine: http://host.docker.internal:<port> from Docker, or "
+                  "http://127.0.0.1:<port>")
+
+
 def check_site_url(raw: str) -> str:
     raw = raw.strip()
     if not raw:
         raise ConfigError("TASTR_URL is not set (for example https://tastr.example.com)")
     try:
         parts = urlsplit(raw)
-        parts.port  # noqa: B018 - raises ValueError on a bad port
+        port = parts.port  # raises ValueError on a bad port
     except ValueError as e:
         raise ConfigError(f"TASTR_URL is not a valid URL: {e}") from None
-    if parts.scheme != "https":
+    if parts.scheme not in ("https", "http"):
         raise ConfigError("TASTR_URL must start with https://")
     if not parts.hostname:
         raise ConfigError("TASTR_URL has no host name")
     if parts.username or parts.password or parts.query or parts.fragment:
         raise ConfigError("TASTR_URL must be just the site's address, without a login, query or fragment")
+    if parts.scheme == "http":
+        # Plain http carries the key in the clear, so it is for this machine only, where nothing else is on the path.
+        if parts.hostname.lower() not in LOCAL_APP_HOSTS:
+            raise ConfigError(f"TASTR_URL must start with https://. Plain http:// is only for {LOCAL_APP_HELP}")
+        if port is None or parts.path.strip("/"):
+            raise ConfigError(f"TASTR_URL for the Tastr app is its address and port, nothing more ({LOCAL_APP_HELP})")
+        return f"http://{parts.hostname.lower()}:{port}"
     return f"https://{parts.netloc}{parts.path}".rstrip("/")
+
+
+def is_local_app(url: str) -> bool:
+    """Whether a checked TASTR_URL is the Tastr app on this machine instead of a site."""
+    return url.startswith("http://")
 
 
 def clean_name(raw: str) -> str:

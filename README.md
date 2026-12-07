@@ -48,7 +48,7 @@ the key and shows a new pairing code.
 
 | Variable         | Default    | Meaning                                                       |
 | ---------------- | ---------- | ------------------------------------------------------------- |
-| `TASTR_URL`      | (required) | Your Tastr site, `https://` only.                              |
+| `TASTR_URL`      | (required) | Your Tastr site, `https://` only. Or the Tastr app on the same machine ([below](#with-the-tastr-app-on-the-same-mac)). |
 | `SORCERESS_NAME` | host name  | How the helper is listed on the site.                          |
 | `SORCERESS_DATA` | `/data`    | Where the key is kept (one file, mode 0600), and the optional config file. |
 | `SORCERESS_TMP`  | `/tmp`     | Where audio waits while it's fetched and uploaded.             |
@@ -189,6 +189,29 @@ with a signed build provenance attestation. To check that an image you pulled wa
 ```sh
 gh attestation verify oci://ghcr.io/pocketilmatto/tastr-sorceress:latest --repo pocketIlmatto/tastr-sorceress
 ```
+
+## With the Tastr app on the same Mac
+
+The Tastr Mac app has no downloader of its own, so it uses a helper too: one that runs on the same Mac and pairs with
+the app instead of a site. In the app, Settings > Fetchers shows the address to use under "On this Mac". Put it in
+`TASTR_URL`:
+
+```yaml
+    environment:
+      TASTR_URL: http://host.docker.internal:47815  # the address the app shows
+```
+
+Without Docker, the address is `http://127.0.0.1:47815`. Then start the helper as usual; it prints a code, and
+you type it in the app's Settings > Fetchers. Links are fetched while the app is open, and wait while it is closed.
+
+This is the only place the helper uses plain `http://`, and only because nothing leaves the machine:
+
+- `http://` is taken only for `127.0.0.1`, `localhost` and `host.docker.internal`, with a port. Every other address
+  must be `https://`, a machine on your home network included.
+- When it connects, the name must resolve to this machine or a private address (Docker Desktop's address for its
+  host is one). If a network's DNS answers with a public address, the helper doesn't connect, so the key never
+  travels in the clear to another machine.
+- It uses no proxy for the app, and follows no redirects, as with a site.
 
 ## What it can and can't do
 
