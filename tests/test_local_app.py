@@ -111,3 +111,61 @@ def test_the_app_is_never_followed_somewhere_else(site):
     resp = Client(site.url, key="sor_good").call("POST", "/heartbeat", {})
     assert resp.status == 307
     assert [r["path"] for r in site.requests] == ["/pub/sorceress/v1/heartbeat"]
+
+
+def test_a_closed_app_says_refused_not_the_unreachable_second_address(monkeypatch):
+    """Docker Desktop's host has an IPv4 and an IPv6 address; a container can't route to the IPv6 one."""
+    errors = {"192.168.65.254": ConnectionRefusedError(111, "Connection refused"),
+              "fdc4:f303:9324::254": OSError(101, "Network is unreachable")}
+
+    def connect(addr, *a, **kw):
+        raise errors[addr[0]]
+    monkeypatch.setattr(api.socket, "create_connection", connect)
+    _resolves_to(monkeypatch, "192.168.65.254", "fdc4:f303:9324::254")
+    with pytest.raises(NetworkError) as e:
+        Client("http://host.docker.internal:47815", key="sor_x").call("POST", "/heartbeat", {})
+    assert "refused" in str(e.value) and "unreachable" not in str(e.value)
+
+
+def test_the_app_is_tried_again_soon_and_named_in_the_log(tmp_path, rec, caplog):
+    """A closed app: the helper asks again within seconds, however long it has been closed, and says what to do."""
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", 0))
+        closed = s.getsockname()[1]  # nothing listens here once the socket is gone
+    settings = Settings.from_env({"TASTR_URL": f"http://127.0.0.1:{closed}", "SORCERESS_DATA": str(tmp_path)})
+
+    class Enough(Exception):
+        pass
+
+    def sleep(seconds):
+        rec.sleep(seconds)
+        if len(rec.sleeps) >= 12:
+            raise Enough
+
+    with caplog.at_level("WARNING"), pytest.raises(Enough):
+        pair(Client(settings.url), settings, sleep=sleep, out=rec.out, poll_interval=0.0)
+    assert max(rec.sleeps) <= 15.0
+    assert "the Tastr app at" in caplog.text and "is it open?" in caplog.text
+
+
+def test_a_site_still_backs_off_to_five_minutes():
+    from tastr_sorceress.backoff import for_site
+    assert for_site(False).cap == 300.0 and for_site(True).cap == 15.0
+
+
+def test_an_app_that_answers_with_errors_still_backs_off(site, rec, tmp_path):
+    """Open but failing is not closed: answered errors keep the long backoff, as for a site."""
+    settings = Settings.from_env({"TASTR_URL": site.url, "SORCERESS_DATA": str(tmp_path)})
+    site.override["POST /pair/start"] = (503, {"error": "busy"})
+
+    class Enough(Exception):
+        pass
+
+    def sleep(seconds):
+        rec.sleep(seconds)
+        if len(rec.sleeps) >= 8:
+            raise Enough
+
+    with pytest.raises(Enough):
+        pair(Client(settings.url), settings, sleep=sleep, out=rec.out, poll_interval=0.0)
+    assert max(rec.sleeps) > 60.0

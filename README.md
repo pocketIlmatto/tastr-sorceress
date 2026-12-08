@@ -203,6 +203,7 @@ the app instead of a site. In the app, Settings > Fetchers shows the address to 
 
 Without Docker, the address is `http://127.0.0.1:47815`. Then start the helper as usual; it prints a code, and
 you type it in the app's Settings > Fetchers. Links are fetched while the app is open, and wait while it is closed.
+While the app is closed the helper asks again every 15 seconds or so, so it picks up soon after you open the app.
 
 This is the only place the helper uses plain `http://`, and only because nothing leaves the machine:
 
