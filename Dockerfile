@@ -79,6 +79,7 @@ FROM smoke AS test
 USER root
 RUN pip install "pytest>=8"
 COPY pyproject.toml README.md /checks/
+COPY image/requirements.lock image/lock-tools.txt /checks/image/
 COPY tests /checks/tests
 COPY examples/plugin /checks/examples/plugin
 USER 10001:10001
