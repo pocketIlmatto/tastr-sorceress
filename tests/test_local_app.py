@@ -151,3 +151,21 @@ def test_the_app_is_tried_again_soon_and_named_in_the_log(tmp_path, rec, caplog)
 def test_a_site_still_backs_off_to_five_minutes():
     from tastr_sorceress.backoff import for_site
     assert for_site(False).cap == 300.0 and for_site(True).cap == 15.0
+
+
+def test_an_app_that_answers_with_errors_still_backs_off(site, rec, tmp_path):
+    """Open but failing is not closed: answered errors keep the long backoff, as for a site."""
+    settings = Settings.from_env({"TASTR_URL": site.url, "SORCERESS_DATA": str(tmp_path)})
+    site.override["POST /pair/start"] = (503, {"error": "busy"})
+
+    class Enough(Exception):
+        pass
+
+    def sleep(seconds):
+        rec.sleep(seconds)
+        if len(rec.sleeps) >= 8:
+            raise Enough
+
+    with pytest.raises(Enough):
+        pair(Client(settings.url), settings, sleep=sleep, out=rec.out, poll_interval=0.0)
+    assert max(rec.sleeps) > 60.0

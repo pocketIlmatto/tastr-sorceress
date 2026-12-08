@@ -59,17 +59,19 @@ def pair(
 ) -> str:
     """Pair with the site and return the new key. Loops until it succeeds."""
     local_app = is_local_app(settings.url)
-    backoff = for_site(local_app)
+    backoff = Backoff()  # the site answered, but pairing couldn't start
+    offline = for_site(local_app)  # the site didn't answer at all
     while True:
         try:
             resp = client.call(
                 "POST", "/pair/start", {"name": settings.name, "version": __version__}, auth=False
             )
         except NetworkError as e:
-            delay = backoff.next_delay()
+            delay = offline.next_delay()
             log.warning("Can't reach %s (%s); trying again in %.0f s", cant_reach(settings.url, local_app), e, delay)
             sleep(delay)
             continue
+        offline.reset()  # it answered
         if resp.status == 404:
             log.warning("The site answered 404: helpers are not switched on there yet. Trying again in %.0f s", NOT_ON_WAIT)
             sleep(NOT_ON_WAIT)
