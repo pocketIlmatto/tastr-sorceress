@@ -8,7 +8,7 @@ import pytest
 from tastr_sorceress.fetch import fetch
 from tastr_sorceress.keystore import KeyStore
 from tastr_sorceress.plugins import FetchFailed, clean_hints
-from tastr_sorceress.search import find_song, pick, query_for
+from tastr_sorceress.search import find_song, other_version, pick, query_for
 
 LIMITS = {"max_seconds": 10800, "max_bytes": 1 << 30, "part_bytes": 5 << 20}
 
@@ -70,6 +70,12 @@ def test_other_versions_are_skipped_unless_asked_for():
     with pytest.raises(FetchFailed) as e:
         pick(entries[:2], {"title": "Lumen Park", "duration_s": 245}, LIMITS, None)
     assert e.value.detail.startswith("the search found only other versions of the song (live, remix)")
+    # the artist's own name isn't a version: the band Live
+    band = [entry("lc", "Live - Lightning Crashes (Official Music Video)", 325, channel="LiveVEVO"),
+            entry("lv", "Live - Lightning Crashes (Live at Woodstock)", 326, channel="x")]
+    hints = {"title": "Lightning Crashes", "artist": "Live", "duration_s": 325}
+    assert pick(band, hints, LIMITS, None)[0].endswith("v=lc")
+    assert other_version(band[1], hints) == "live"
     # a word inside another word isn't a version ("Delivery" has "live" in it)
     assert pick([entry("d", "Delivery", 200)], {"title": "Delivery"}, LIMITS, None)[0].endswith("v=d")
 

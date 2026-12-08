@@ -131,8 +131,18 @@ def _has(folded: str, phrase: str) -> bool:
 
 def other_version(entry: dict[str, Any], hints: dict[str, Any]) -> str | None:
     """The word in a result's title that marks another version than the one asked for, if any."""
-    title, asked = _fold(entry.get("title")), _fold(f"{hints.get('title') or ''} {hints.get('words') or ''}")
+    title, asked = _without_artist(entry.get("title"), hints), _fold(f"{hints.get('title') or ''} {hints.get('words') or ''}")
     return next((w for w in OTHER_VERSIONS if _has(title, w) and not _has(asked, w)), None)
+
+
+def _without_artist(text: object, hints: dict[str, Any]) -> str:
+    """A title folded, with the artist's own name taken out (once): the band Live's "Live - Lightning Crashes" isn't live."""
+    out = f" {_fold(text)} "
+    for name in re.split(r",|&|;|\band\b|\bx\b|\bfeat\.?|\bft\.?", str(hints.get("artist") or ""), flags=re.I):
+        folded = _fold(name)
+        if folded:
+            out = out.replace(f" {folded} ", " ", 1)  # once: the name, not a "(Live at …)" after it
+    return " ".join(out.split())
 
 
 def _artists(hints: dict[str, Any]) -> list[str]:
@@ -157,7 +167,7 @@ def _names_artist(entry: dict[str, Any], hints: dict[str, Any]) -> bool:
 
 
 def _lyric_video(entry: dict[str, Any], hints: dict[str, Any]) -> bool:
-    title, asked = _fold(entry.get("title")), _fold(f"{hints.get('title') or ''} {hints.get('words') or ''}")
+    title, asked = _without_artist(entry.get("title"), hints), _fold(f"{hints.get('title') or ''} {hints.get('words') or ''}")
     return any(_has(title, w) and not _has(asked, w) for w in LYRIC_VIDEO)
 
 
