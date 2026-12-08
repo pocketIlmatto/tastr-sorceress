@@ -5,4 +5,4 @@ pip==26.3
 deno==2.9.8
 # Only to build the helper's own wheel inside the image (pip's build isolation would fetch it
 # unchecked); the Dockerfile removes it again.
-setuptools==80.9.0
+setuptools==84.2.1
