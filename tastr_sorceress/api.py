@@ -67,7 +67,7 @@ class _LocalOnlyConnection(http.client.HTTPConnection):
     otherwise, the key must not go there in the clear."""
 
     def connect(self) -> None:
-        last: OSError | None = None
+        first: OSError | None = None
         for _family, _type, _proto, _canon, sockaddr in socket.getaddrinfo(self.host, self.port, type=socket.SOCK_STREAM):
             ip = str(sockaddr[0]).split("%", 1)[0]
             addr = ipaddress.ip_address(ip)
@@ -77,9 +77,12 @@ class _LocalOnlyConnection(http.client.HTTPConnection):
                 self.sock = socket.create_connection((ip, self.port), self.timeout)
                 return
             except OSError as e:
-                last = e
-        if last is not None:
-            raise last
+                # Keep the first address's error: Docker Desktop also gives its host an IPv6 address that a
+                # container can't route to, and "network is unreachable" for that one would hide "connection
+                # refused" (the app is closed) for the address that matters.
+                first = first or e
+        if first is not None:
+            raise first
         raise NotLocal(f"{self.host} is not an address on this machine or its private network")
 
 

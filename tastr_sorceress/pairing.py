@@ -8,7 +8,7 @@ from typing import Callable
 
 from . import __version__
 from .api import Client, NetworkError
-from .backoff import Backoff
+from .backoff import Backoff, cant_reach, for_site
 from .config import Settings, is_local_app
 from .keystore import KEY_PREFIX
 
@@ -58,7 +58,8 @@ def pair(
     poll_interval: float = 3.0,
 ) -> str:
     """Pair with the site and return the new key. Loops until it succeeds."""
-    backoff = Backoff()
+    local_app = is_local_app(settings.url)
+    backoff = for_site(local_app)
     while True:
         try:
             resp = client.call(
@@ -66,7 +67,7 @@ def pair(
             )
         except NetworkError as e:
             delay = backoff.next_delay()
-            log.warning("Can't reach %s (%s); trying again in %.0f s", settings.url, e, delay)
+            log.warning("Can't reach %s (%s); trying again in %.0f s", cant_reach(settings.url, local_app), e, delay)
             sleep(delay)
             continue
         if resp.status == 404:
@@ -91,7 +92,7 @@ def pair(
         except (TypeError, ValueError):
             expires_s = 600.0
         url = confirm_url(settings, data.get("confirm_path"))
-        show_code(data["code"], url, expires_s, out, local_app=is_local_app(settings.url))
+        show_code(data["code"], url, expires_s, out, local_app=local_app)
 
         key = _poll(client, data, expires_s, sleep=sleep, clock=clock, poll_interval=poll_interval)
         if key:

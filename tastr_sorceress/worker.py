@@ -12,8 +12,8 @@ from typing import Any, Callable
 
 from . import __version__
 from .api import Client, NetworkError, Response, Unauthorized
-from .backoff import Backoff
-from .config import Settings
+from .backoff import Backoff, cant_reach, for_site
+from .config import Settings, is_local_app
 from .fetch import FetchFailed, clean_limits, fetch, url_allowed
 from .joblog import SiteLog
 from .keystore import KeyStore
@@ -81,7 +81,9 @@ class Worker:
         self.min_poll_gap = min_poll_gap
         self.part_attempts = part_attempts
         self.searcher = searcher
-        self.backoff = Backoff()
+        self.local_app = is_local_app(settings.url)
+        self.backoff = Backoff()  # the site answered, but not with a job
+        self.offline = for_site(self.local_app)  # the site didn't answer at all
         self.lost_key = threading.Event()
         self.cache_dir = self.cache_dir_for(settings)
         # With no pipeline given, today's behaviour: yt-dlp alone (`fetcher` stands in for it in tests).
@@ -148,10 +150,11 @@ class Worker:
         try:
             resp = self.client.call("GET", f"/jobs/next?wait={self.long_poll_s}", timeout=self.long_poll_s + 30)
         except NetworkError as e:
-            delay = self.backoff.next_delay()
-            log.warning("Can't reach %s (%s); trying again in %.0f s", self.settings.url, e, delay)
+            delay = self.offline.next_delay()
+            log.warning("Can't reach %s (%s); trying again in %.0f s", cant_reach(self.settings.url, self.local_app), e, delay)
             self.sleep(delay)
             return None
+        self.offline.reset()  # it answered
         if resp.status == 200 and isinstance(resp.data.get("job_id"), str) and resp.data["job_id"]:
             self.backoff.reset()
             return resp.data
