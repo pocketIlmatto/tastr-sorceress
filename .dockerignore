@@ -5,6 +5,7 @@
 !NOTICE
 !tastr_sorceress/
 !image/requirements.txt
+!image/requirements.lock
 !tests/
 !examples/plugin/
 **/__pycache__/

@@ -14,7 +14,8 @@ updates:
       - dependency-name: python
         update-types: ["version-update:semver-major", "version-update:semver-minor"]
 
-  # pip and deno, pinned in image/requirements.txt.
+  # pip, deno and setuptools, pinned in image/requirements.txt. A bump there needs image/lock.sh run
+  # again for the committed image/requirements.lock (the image workflow always makes a fresh one).
   - package-ecosystem: pip
     directory: /image
     schedule:
