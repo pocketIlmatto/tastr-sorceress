@@ -175,7 +175,8 @@ whether using one is legal where you live, and allowed by that service, is yours
 YouTube changes often, so yt-dlp does too. The image is rebuilt weekly, and whenever a new yt-dlp has been out for
 three days. That wait applies to everything the image takes from PyPI, so a bad release has time to be spotted and
 pulled before it reaches your helper; when a site breaks and the fix can't wait, the image can be rebuilt sooner.
-The tests run inside every image before it is published.
+Every package in the image is locked with hashes (`image/requirements.lock`), and pip refuses anything that
+differs. The tests run inside every image before it is published.
 The site marks a helper as out of date when its yt-dlp is more than 30 days old. To update:
 
 ```sh

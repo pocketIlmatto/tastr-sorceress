@@ -7,7 +7,9 @@ name: image
 #   (YouTube changes often and old yt-dlp versions stop working).
 #
 # Cooldown: a build takes nothing from PyPI that is younger than COOLDOWN_DAYS: the newest yt-dlp
-# uploaded before that cutoff, and its helper libraries as they were then (pip --uploaded-prior-to).
+# uploaded before that cutoff, and its helper libraries as they were then. The build job writes
+# them into image/requirements.lock (image/lock.sh, uv --exclude-newer), with hashes, and the
+# image installs only from that lock.
 # A bad release usually gets spotted and pulled within that time. When a site breaks and the fix
 # can't wait, run this workflow by hand with a shorter cooldown (0 takes the newest).
 #
@@ -112,6 +114,19 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      # Locks the picked yt-dlp and everything it needs, as PyPI had them at the cutoff, with hashes.
+      # The image installs only from this lock (pip --require-hashes). uv comes from its own
+      # hashed lock, and the values go in through env, not into the script text.
+      - name: Lock the image's dependencies
+        env:
+          YT_DLP: ${{ needs.check.outputs.yt_dlp }}
+          CUTOFF: ${{ needs.check.outputs.cutoff }}
+        run: |
+          set -euo pipefail
+          python3 -m venv "$RUNNER_TEMP/lock-tools"
+          "$RUNNER_TEMP/lock-tools/bin/pip" install --require-hashes --only-binary=:all: -r image/lock-tools.txt
+          PATH="$RUNNER_TEMP/lock-tools/bin:$PATH" image/lock.sh "$YT_DLP" "$CUTOFF"
+          grep -E '^(yt-dlp|deno|pip)==' image/requirements.lock
       - uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
       - name: Log in to GHCR
@@ -131,7 +146,6 @@ jobs:
           pull: true
           build-args: |
             YT_DLP_VERSION=${{ needs.check.outputs.yt_dlp }}
-            UPLOADED_PRIOR_TO=${{ needs.check.outputs.cutoff }}
       - name: Check versions inside the image (arm64)
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
@@ -140,7 +154,6 @@ jobs:
           platforms: linux/arm64
           build-args: |
             YT_DLP_VERSION=${{ needs.check.outputs.yt_dlp }}
-            UPLOADED_PRIOR_TO=${{ needs.check.outputs.cutoff }}
       - name: Load the image (amd64)
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
@@ -151,7 +164,6 @@ jobs:
           tags: tastr-sorceress:smoke
           build-args: |
             YT_DLP_VERSION=${{ needs.check.outputs.yt_dlp }}
-            UPLOADED_PRIOR_TO=${{ needs.check.outputs.cutoff }}
       - name: Start the image the way compose.yaml runs it
         run: |
           set -euo pipefail
@@ -169,7 +181,6 @@ jobs:
           push: true
           build-args: |
             YT_DLP_VERSION=${{ needs.check.outputs.yt_dlp }}
-            UPLOADED_PRIOR_TO=${{ needs.check.outputs.cutoff }}
           tags: |
             ${{ env.IMAGE }}:latest
             ${{ env.IMAGE }}:sha-${{ github.sha }}

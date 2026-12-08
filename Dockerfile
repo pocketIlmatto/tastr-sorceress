@@ -3,11 +3,9 @@
 # Dependabot moves the digest (after a cooldown) so OS security fixes arrive.
 FROM python:3.12-slim@sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016 AS runtime
 
-# The image workflow passes the yt-dlp version it picked on PyPI (empty means the newest), and a
-# cutoff time: nothing uploaded to PyPI after it is installed, so yt-dlp's helper libraries get the
-# same cooldown as yt-dlp. Empty means no cutoff (local builds).
+# The image workflow passes the yt-dlp version it locked, so the checks below can confirm the
+# image has it (empty skips that check). What gets installed is decided by image/requirements.lock.
 ARG YT_DLP_VERSION=
-ARG UPLOADED_PRIOR_TO=
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
@@ -17,24 +15,22 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 
 COPY pyproject.toml README.md LICENSE NOTICE /src/
 COPY image/requirements.txt /src/image-requirements.txt
+COPY image/requirements.lock /src/requirements.lock
 COPY tastr_sorceress /src/tastr_sorceress
 
+# Every package, yt-dlp and its libraries included, comes from image/requirements.lock: pinned, with
+# the hashes of its files, wheels only (nothing is built or run at install time), so pip refuses
+# anything that differs from what was locked. image/lock.sh writes the lock; the image workflow
+# makes a fresh one for the yt-dlp it picks, after the 3-day PyPI cooldown.
 # yt-dlp[default] brings yt-dlp-ejs (YouTube's JavaScript challenges); deno runs them.
-# pip and deno are pinned in image/requirements.txt (pip >= 26 knows --uploaded-prior-to).
-# No ffmpeg: audio is kept in the format the site serves it in.
+# The helper's own wheel is built with the locked setuptools (no isolated build that would fetch
+# one unchecked), which is removed afterwards. No ffmpeg: audio is kept in the format the site
+# serves it in.
 RUN set -eu; \
-    case "$YT_DLP_VERSION" in \
-      "") ytdlp="yt-dlp[default]" ;; \
-      *[!0-9.]*) echo "bad YT_DLP_VERSION" >&2; exit 1 ;; \
-      *) ytdlp="yt-dlp[default]==$YT_DLP_VERSION" ;; \
-    esac; \
-    case "$UPLOADED_PRIOR_TO" in \
-      "") cutoff="" ;; \
-      *[!0-9TZ:-]*) echo "bad UPLOADED_PRIOR_TO" >&2; exit 1 ;; \
-      *) cutoff="--uploaded-prior-to=$UPLOADED_PRIOR_TO" ;; \
-    esac; \
-    pip install "$(grep '^pip==' /src/image-requirements.txt)"; \
-    pip install $cutoff "$ytdlp" -r /src/image-requirements.txt /src; \
+    pip install --require-hashes --only-binary=:all: --no-deps -r /src/requirements.lock; \
+    pip install --no-deps --no-build-isolation /src; \
+    pip uninstall -y setuptools; \
+    pip check; \
     rm -rf /src; \
     deno --version; \
     useradd --system --uid 10001 --user-group --no-create-home --home-dir /nonexistent \
@@ -83,6 +79,7 @@ FROM smoke AS test
 USER root
 RUN pip install "pytest>=8"
 COPY pyproject.toml README.md /checks/
+COPY image/requirements.lock image/lock-tools.txt /checks/image/
 COPY tests /checks/tests
 COPY examples/plugin /checks/examples/plugin
 USER 10001:10001

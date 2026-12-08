@@ -38,6 +38,16 @@ jobs:
       - name: Cooldown cutoff (3 days, like the image workflow)
         id: cutoff
         run: echo "cutoff=$(date -u -d '3 days ago' +%Y-%m-%dT%H:%M:%SZ)" >> "$GITHUB_OUTPUT"
+      # Like the image workflow: lock the newest yt-dlp past the cooldown, so the image is built from
+      # a fresh hashed lock, and the checks also catch a lock that no longer resolves.
+      - name: Lock the image's dependencies
+        env:
+          CUTOFF: ${{ steps.cutoff.outputs.cutoff }}
+        run: |
+          set -euo pipefail
+          python3 -m venv "$RUNNER_TEMP/lock-tools"
+          "$RUNNER_TEMP/lock-tools/bin/pip" install --require-hashes --only-binary=:all: -r image/lock-tools.txt
+          PATH="$RUNNER_TEMP/lock-tools/bin:$PATH" image/lock.sh "" "$CUTOFF"
       - name: Test inside the image
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
@@ -45,5 +55,3 @@ jobs:
           target: test
           platforms: linux/amd64
           pull: true
-          build-args: |
-            UPLOADED_PRIOR_TO=${{ steps.cutoff.outputs.cutoff }}
