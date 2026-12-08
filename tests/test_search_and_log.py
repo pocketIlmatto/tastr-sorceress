@@ -61,6 +61,34 @@ def test_results_off_the_allowlist_or_too_long_are_skipped():
         pick(entries, {"title": "Lumen Park"}, LIMITS, ["soundcloud.com"])
 
 
+def test_other_versions_are_skipped_unless_asked_for():
+    entries = [entry("live", "Lumen Park (Live at the Hall)", 246), entry("rmx", "Lumen Park - Kartell Remix", 245),
+               entry("ok", "Lumen Park", 250)]
+    assert pick(entries, {"title": "Lumen Park", "duration_s": 245}, LIMITS, None)[0].endswith("v=ok")
+    assert pick(entries[:1], {"title": "Lumen Park", "words": "live", "duration_s": 245}, LIMITS, None)[0].endswith("v=live")
+    assert pick(entries[:1], {"title": "Lumen Park - Live", "duration_s": 245}, LIMITS, None)[0].endswith("v=live")
+    with pytest.raises(FetchFailed) as e:
+        pick(entries[:2], {"title": "Lumen Park", "duration_s": 245}, LIMITS, None)
+    assert e.value.detail.startswith("the search found only other versions of the song (live, remix)")
+    # a word inside another word isn't a version ("Delivery" has "live" in it)
+    assert pick([entry("d", "Delivery", 200)], {"title": "Delivery"}, LIMITS, None)[0].endswith("v=d")
+
+
+def test_an_official_upload_wins_among_results_near_the_length():
+    entries = [entry("fan", "Lumen - Lumen Park", 245, channel="Music Fan"),
+               entry("lyr", "Lumen - Lumen Park (Lyrics)", 245, channel="Lyric Land"),
+               entry("topic", "Lumen Park", 249, channel="Lumen - Topic"),
+               entry("far", "Lumen Park", 300, channel="Lumen - Topic")]
+    hints = {"title": "Lumen Park", "artist": "Lumen", "duration_s": 245}
+    assert pick(entries, hints, LIMITS, None)[0].endswith("v=topic")  # official beats 4 s closer
+    assert pick(entries[:2], hints, LIMITS, None)[0].endswith("v=fan")  # not a lyric video beats a lyric video
+    vevo = [entries[0], entry("v", "Lumen - Lumen Park (Official Video)", 247, channel="LumenVEVO")]
+    assert pick(vevo, hints, LIMITS, None)[0].endswith("v=v")
+    untimed = [entry("a", "Lumen Park cover", 200, channel="x"), entry("b", "Lumen Park", 200, channel="x"),
+               entry("c", "Lumen Park", 200, channel="Lumen - Topic")]
+    assert pick(untimed, {"title": "Lumen Park"}, LIMITS, None)[0].endswith("v=c")
+
+
 def test_the_query_and_hints():
     assert query_for({"title": "Lumen Park", "artist": "Lumen", "words": "radio edit"}) == "Lumen Lumen Park radio edit"
     assert clean_hints({"title": " x ", "words": "live\x00", "note": "never", "duration_s": 3}) == \
