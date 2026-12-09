@@ -68,7 +68,7 @@ ARG YT_DLP_VERSION=
 COPY --chown=0:0 image/requirements.txt /checks/image-requirements.txt
 RUN set -eu; \
     tastr-sorceress --version; \
-    python -c 'import sys, yt_dlp.version as v; want = sys.argv[1]; print("yt-dlp", v.__version__); sys.exit(int(bool(want) and v.__version__ != want))' "$YT_DLP_VERSION"; \
+    python -c 'import sys, yt_dlp.version as v; want = sys.argv[1]; print("yt-dlp", v.__version__); norm = lambda x: [int(p) for p in x.split(".")]; sys.exit(int(bool(want) and norm(v.__version__) != norm(want)))' "$YT_DLP_VERSION"; \
     want_deno="$(sed -n 's/^deno==//p' /checks/image-requirements.txt)"; \
     deno --version | head -n1 | grep -q "^deno $want_deno " || { echo "deno is not $want_deno" >&2; exit 1; }; \
     python -c 'import yt_dlp_ejs' ; \
