@@ -222,6 +222,20 @@ def test_next_job_waits_when_site_answers_at_once(site, settings, make_worker, r
     assert "wait=0" in [p for p in site.paths("GET") if "/jobs/next" in p][0]
 
 
+def test_next_job_waits_out_a_quiet_answer(site, settings, make_worker, rec):
+    from tastr_sorceress.worker import MAX_QUIET_WAIT
+
+    KeyStore(settings.data_dir).save("sor_good")
+    site.valid_keys.add("sor_good")
+    site.override["GET /jobs/next"] = (204, None, 300)  # the site's quiet mode: nothing for a while
+    w = make_worker()
+    w.step()
+    assert [s for s in rec.sleeps if s > 0] == [300.0]
+    site.override["GET /jobs/next"] = (204, None, 3600)  # never longer than MAX_QUIET_WAIT, whatever it says
+    w.step()
+    assert [s for s in rec.sleeps if s > 0][-1] == MAX_QUIET_WAIT
+
+
 def test_cli_requires_url(monkeypatch, capsys):
     monkeypatch.delenv("TASTR_URL", raising=False)
     assert main(["status"]) == 2
