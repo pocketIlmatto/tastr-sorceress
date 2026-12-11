@@ -29,6 +29,7 @@ JOB_DIR_PREFIX = "sorceress-job-"
 HEARTBEAT_S = 300.0
 LONG_POLL_S = 25
 MIN_POLL_GAP = 5.0  # if the site answers "no job" at once, wait this long before asking again
+MAX_QUIET_WAIT = 900.0  # the longest Retry-After a "no job" answer is honoured for (the site's quiet mode asks 300)
 NOT_ON_WAIT = 300.0
 MAX_REPORT_WAIT = 600.0  # the longest Retry-After a done/failed report honours between tries
 
@@ -160,7 +161,11 @@ class Worker:
             return resp.data
         if resp.status == 204:
             self.backoff.reset()
-            if self.clock() - started < 1.0:
+            if resp.retry_after:
+                # Quiet mode: the person hasn't used the site for a while, so the site asks to be left alone a bit.
+                log.debug("Nothing to fetch; asking again in %.0f s", resp.retry_after)
+                self.sleep(max(self.min_poll_gap, min(resp.retry_after, MAX_QUIET_WAIT)))
+            elif self.clock() - started < 1.0:
                 self.sleep(self.min_poll_gap)
             return None
         if resp.status == 404:
