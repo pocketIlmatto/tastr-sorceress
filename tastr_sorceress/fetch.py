@@ -229,7 +229,31 @@ class _YdlLogger:
         log.info("yt-dlp error: %s", _ANSI.sub("", msg))
 
 
-def ydl_options(workdir: str, cache_dir: str | None, max_bytes: int, hook) -> dict[str, Any]:
+# Sites whose pages only answer a particular browser's fingerprint: every request for a link on one of them imitates
+# that browser (yt-dlp's --impersonate), through curl_cffi and so through curlguard.py. Bandcamp serves Firefox's;
+# without it yt-dlp only imitates a browser after a "Client Challenge" page, and picks Chrome.
+IMPERSONATE = {"bandcamp.com": "firefox"}
+
+
+def impersonate_for(url: str) -> str | None:
+    """The browser to imitate for this link, or None."""
+    host = (urlsplit(url).hostname or "").rstrip(".")
+    for site, target in IMPERSONATE.items():
+        if _match(host, [site]):
+            return target
+    return None
+
+
+def ydl_options(workdir: str, cache_dir: str | None, max_bytes: int, hook, impersonate: str | None = None) -> dict[str, Any]:
+    options = _base_options(workdir, cache_dir, max_bytes, hook)
+    if impersonate:
+        from yt_dlp.networking.impersonate import ImpersonateTarget
+
+        options["impersonate"] = ImpersonateTarget.from_str(impersonate)
+    return options
+
+
+def _base_options(workdir: str, cache_dir: str | None, max_bytes: int, hook) -> dict[str, Any]:
     return {
         "format": "bestaudio/best",
         "noplaylist": True,
@@ -342,7 +366,8 @@ def fetch(
                 log.info("Downloaded %d%% (%.1f of %.1f MB%s)", quarter * 25, got / 1e6, total / 1e6,
                          f", {speed / 1e6:.1f} MB/s" if isinstance(speed, (int, float)) and speed else "")
 
-    with public_addresses_only(), ydl_class(ydl_options(workdir, cache_dir, max_bytes, hook)) as ydl:
+    options = ydl_options(workdir, cache_dir, max_bytes, hook, impersonate_for(url))
+    with public_addresses_only(), ydl_class(options) as ydl:
         try:
             info = ydl.extract_info(url, download=False)
         except DownloadError as e:
