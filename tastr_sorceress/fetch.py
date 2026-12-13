@@ -13,6 +13,7 @@ import time
 from typing import Any, Iterable
 from urllib.parse import urlsplit
 
+from . import curlguard
 from .plugins import Fetched, FetchFailed  # defined with the plugin interface; still importable from here
 
 os.environ.setdefault("YTDLP_NO_PLUGINS", "1")  # no yt-dlp plugins from the home folder or the working directory
@@ -118,6 +119,10 @@ def _public_only_getaddrinfo(host, *args, **kwargs):
     return results
 
 
+def _thread_guarded() -> bool:
+    return bool(_guarded.get(threading.get_ident()))
+
+
 @contextlib.contextmanager
 def public_addresses_only(local_hosts: Iterable[tuple[str, str | None]] = ()):
     """While a fetch runs in this thread, refuse every connection whose name resolves to a private, loopback,
@@ -130,6 +135,7 @@ def public_addresses_only(local_hosts: Iterable[tuple[str, str | None]] = ()):
     yt-dlp's own guard (with no exemptions) holds even inside a plugin's."""
     me = threading.get_ident()
     allowed = frozenset(local_hosts)
+    curlguard.install(_thread_guarded)  # yt-dlp's browser-imitating requests (curl_cffi) resolve outside Python
     with _guard_lock:
         _guarded.setdefault(me, []).append(allowed)
         socket.getaddrinfo = _public_only_getaddrinfo

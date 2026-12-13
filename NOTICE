@@ -7,6 +7,10 @@ also installs the following third-party software, each under its own terms:
 - yt-dlp (https://github.com/yt-dlp/yt-dlp): The Unlicense.
 - yt-dlp-ejs (https://github.com/yt-dlp/ejs), installed with yt-dlp[default]: The Unlicense;
   its bundled JavaScript dependencies are under the MIT and ISC licences.
+- curl_cffi (https://github.com/lexiforest/curl_cffi), installed with yt-dlp[curl-cffi] so yt-dlp
+  can imitate a browser for sites that require it: MIT License. Its wheels bundle
+  curl-impersonate (MIT), libcurl (curl licence, MIT-style) and BoringSSL (ISC and OpenSSL-style
+  licences), whose licences ship inside the package.
 - deno (https://github.com/denoland/deno), the JavaScript runtime yt-dlp uses for YouTube,
   installed from the `deno` package on PyPI: MIT License.
 

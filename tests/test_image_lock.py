@@ -21,7 +21,7 @@ def test_every_package_is_pinned_with_hashes():
 
 def test_lock_has_the_tools_the_image_needs():
     names = {e.split("==")[0].lower() for e in _entries((IMAGE / "requirements.lock").read_text())}
-    assert {"yt-dlp", "yt-dlp-ejs", "deno", "pip", "setuptools"} <= names
+    assert {"yt-dlp", "yt-dlp-ejs", "curl-cffi", "deno", "pip", "setuptools"} <= names
 
 
 def test_lock_tools_are_hash_locked():
