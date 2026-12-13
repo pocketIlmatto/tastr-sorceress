@@ -149,6 +149,32 @@ def test_real_yt_dlp_loads_only_allowed_extractors(tmp_path):
         assert map_error(str(e.value)) == "not_allowed"
 
 
+@pytest.mark.parametrize(
+    "url, target",
+    [
+        ("https://synthetix.bandcamp.com/track/automated-chaos", "firefox"),
+        ("https://bandcamp.com/track/x", "firefox"),
+        ("https://www.youtube.com/watch?v=abc", None),
+        ("https://notbandcamp.com/track/x", None),
+    ],
+)
+def test_bandcamp_links_imitate_firefox(url, target):
+    from tastr_sorceress.fetch import impersonate_for
+
+    assert impersonate_for(url) == target
+
+
+def test_impersonate_option_reaches_yt_dlp(tmp_path):
+    """--impersonate firefox: yt-dlp sends every request of the job as Firefox, through curl_cffi."""
+    pytest.importorskip("curl_cffi")
+    import yt_dlp
+
+    with yt_dlp.YoutubeDL(ydl_options(str(tmp_path), None, 1 << 30, lambda d: None, "firefox")) as ydl:
+        assert str(ydl.params["impersonate"]) == "firefox"
+        assert str(ydl._request_director.handlers["CurlCFFI"].impersonate) == "firefox"
+    assert "impersonate" not in ydl_options(str(tmp_path), None, 1 << 30, lambda d: None)
+
+
 def test_backoff_grows_and_caps():
     b = Backoff(base=5, cap=300)
     delays = [b.next_delay() for _ in range(10)]
@@ -312,3 +338,29 @@ def test_next_job_waits_long_when_switched_off(site, settings, make_worker, rec)
     w.step()
     assert [s for s in rec.sleeps if s > 0] == [NOT_ON_WAIT]
     assert KeyStore(settings.data_dir).load() == "sor_good"  # the key is kept: it works again once switched on
+
+
+def test_fetch_asks_yt_dlp_to_imitate_firefox_for_bandcamp(tmp_path):
+    from yt_dlp.utils import DownloadError
+
+    from tastr_sorceress.fetch import DEFAULT_LIMITS, FetchFailed, fetch
+
+    seen = []
+
+    class Ydl:
+        def __init__(self, options):
+            seen.append(options)
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *a):
+            return False
+
+        def extract_info(self, url, download):
+            raise DownloadError("stop here")
+
+    for url in ("https://synthetix.bandcamp.com/track/automated-chaos", "https://soundcloud.com/a/b"):
+        with pytest.raises(FetchFailed):
+            fetch(url, dict(DEFAULT_LIMITS), str(tmp_path), ydl_class=Ydl)
+    assert str(seen[0].get("impersonate")) == "firefox" and "impersonate" not in seen[1]
