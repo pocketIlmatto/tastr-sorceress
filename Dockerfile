@@ -23,6 +23,8 @@ COPY tastr_sorceress /src/tastr_sorceress
 # anything that differs from what was locked. image/lock.sh writes the lock; the image workflow
 # makes a fresh one for the yt-dlp it picks, after the 3-day PyPI cooldown.
 # yt-dlp[default] brings yt-dlp-ejs (YouTube's JavaScript challenges); deno runs them.
+# yt-dlp[curl-cffi] brings curl_cffi, which some sites (Bandcamp) need: yt-dlp imitates a browser with it.
+# Its connections are held to public addresses like every other (tastr_sorceress/curlguard.py).
 # The helper's own wheel is built with the locked setuptools (no isolated build that would fetch
 # one unchecked), which is removed afterwards. No ffmpeg: audio is kept in the format the site
 # serves it in.
@@ -72,6 +74,7 @@ RUN set -eu; \
     want_deno="$(sed -n 's/^deno==//p' /checks/image-requirements.txt)"; \
     deno --version | head -n1 | grep -q "^deno $want_deno " || { echo "deno is not $want_deno" >&2; exit 1; }; \
     python -c 'import yt_dlp_ejs' ; \
+    python -c 'import yt_dlp, sys; ydl = yt_dlp.YoutubeDL({"quiet": True}); sys.exit(0 if any(src == "curl_cffi" for _t, src in ydl._get_available_impersonate_targets()) else "no curl_cffi impersonate target")'; \
     test "$(id -u)" = 10001
 
 # `test`: the test suite against the package as installed in the image.

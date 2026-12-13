@@ -233,6 +233,9 @@ This is the only place the helper uses plain `http://`, and only because nothing
 - **Limits.** No playlists, no live streams, nothing longer than the site's limit (3 hours by default) or bigger than
   its size limit (1 GB by default). One link at a time.
 - **No open ports.** It only makes outgoing HTTPS connections, to your Tastr site and to the music sites.
+- **Never your home network.** A fetch, and every redirect it follows, is refused if a name points at a private,
+  loopback or link-local address. That includes the requests where yt-dlp imitates a browser (with curl_cffi, which
+  some sites such as Bandcamp require): the helper looks the address up and checks it, and curl uses only that address.
 - **Nothing kept.** Audio is deleted as soon as it's uploaded or fails; the only file it keeps is its key (unless
   you turn on the copy step).
 - **Hardened container.** It runs as a non-root user with a read-only root filesystem, no capabilities and

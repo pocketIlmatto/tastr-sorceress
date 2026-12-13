@@ -51,14 +51,16 @@ Always, for every source and step, built-in or not (`tastr_sorceress/pipeline.py
   the key, best effort, and never in the way of the job.
 - Every plugin call runs under the private-address guard; only hosts the person lists in `[network] local_hosts` are
   exempt, and never for yt-dlp itself.
+- yt-dlp's curl_cffi requests resolve names inside libcurl, outside the guard's getaddrinfo: `curlguard.py` looks
+  each host up through the guard, pins libcurl to that address and follows redirects itself. Keep it that way.
 - Before upload the file is re-checked: a plain file inside the job's folder, within `max_bytes`, within
   `max_seconds` when the length is known, and a type the site takes. Only the info fields in docs/api.md are sent.
 - Temporary files are deleted after every job, whatever the outcome; only the `copy` step's folder keeps anything.
 - Plugins never get the key. Plugins are found only through the `tastr_sorceress.sources` and
   `tastr_sorceress.steps` entry points and loaded only when the config names them; a name that isn't installed
   stops the helper at start.
-- The package is standard library plus yt-dlp only; the image adds what yt-dlp itself needs (its default extras and
-  Deno for YouTube). No new runtime dependencies without a good reason; add any with terms of their own to
+- The package is standard library plus yt-dlp only; the image adds what yt-dlp itself needs (its default extras,
+  curl_cffi for sites that need a browser's fingerprint, and Deno for YouTube). No new runtime dependencies without a good reason; add any with terms of their own to
   [NOTICE](NOTICE). Don't ship plugins for other download services in this repository; the example in `examples/`
   stays a local-folder example.
 - Plain `http://` is only for the Tastr app on the same machine (`config.LOCAL_APP_HOSTS`: 127.0.0.1, localhost,

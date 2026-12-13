@@ -14,7 +14,7 @@ version=${1:-}
 cutoff=${2:-}
 case "$version" in *[!0-9.]*) echo "bad yt-dlp version" >&2; exit 1 ;; esac
 case "$cutoff" in *[!0-9TZ:-]*) echo "bad cutoff" >&2; exit 1 ;; esac
-spec="yt-dlp[default]"
+spec="yt-dlp[default,curl-cffi]"
 [ -n "$version" ] && spec="$spec==$version"
 set -- --universal --python-version 3.12 --generate-hashes --only-binary :all: --no-header
 [ -n "$cutoff" ] && set -- "$@" --exclude-newer "$cutoff"
