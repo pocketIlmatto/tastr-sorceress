@@ -58,7 +58,7 @@ def lan_dns(monkeypatch):
     """good.test and bad.test exist only here, both on this machine: libcurl can reach them only at the address the
     guard checked and pinned."""
     def resolve(host, port, *a, **kw):
-        addr = "127.0.0.1" if host in ("good.test", "bad.test") else host
+        addr = "127.0.0.1" if host.rstrip(".").lower() in ("good.test", "bad.test") else host
         return [(socket.AF_INET, socket.SOCK_STREAM, 6, "", (addr, port or 0))]
 
     monkeypatch.setattr(fetch_mod, "_real_getaddrinfo", resolve)
@@ -111,3 +111,16 @@ def test_redirects_stop_where_curl_would(server, lan_dns):
             fetch(f"http://good.test:{port}/loop")
     assert caught.value.status == 302 and caught.value.redirect_loop
     assert len(hits) == 6  # the first request and 5 redirects
+
+
+def test_the_pin_matches_the_name_curl_looks_up(server, lan_dns):
+    """curl keys "good.test." apart from "good.test", and might rewrite a name that isn't plain ASCII: the pin must be
+    for the exact name, or curl would look it up itself."""
+    port, hits = server
+    with public_addresses_only({("good.test", None)}):
+        assert fetch(f"http://good.test.:{port}/ok") == b"hello"  # pinned as "good.test.", so curl used it
+        assert fetch(f"http://GOOD.Test:{port}/ok") == b"hello"
+        for url in (f"http://g%6Fod.test:{port}/ok",):
+            with pytest.raises(TransportError):
+                fetch(url)
+    assert hits == [("good.test.", "/ok"), ("GOOD.Test", "/ok")]

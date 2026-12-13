@@ -18,6 +18,8 @@ Outside a guard the request is sent unchanged. Without curl_cffi installed there
 
 from __future__ import annotations
 
+import ipaddress
+import re
 import socket
 import threading
 from urllib.parse import urljoin, urlsplit
@@ -67,12 +69,24 @@ def pinned_address(host: str, port: int) -> str:
     raise socket.gaierror(f"no address for {host}")
 
 
-def _target(url: str) -> tuple[str, int]:
+_NAME = re.compile(r"[a-z0-9-]+(\.[a-z0-9-]+)*\.?")
+
+
+def _target(url: str) -> tuple[str, int, bool]:
+    """(host, port, is_ip) exactly as libcurl will see the host: lower case (curl's cache is), a trailing dot kept
+    (curl keys "name." and "name" apart, so a pin for one doesn't serve the other). A name that is anything but
+    plain ASCII letters, digits, hyphens and dots (which libcurl might rewrite before looking it up) is refused."""
     parts = urlsplit(url)
-    host = (parts.hostname or "").rstrip(".")
-    if not host:
-        raise socket.gaierror(f"no host in {url!r}")
-    return host, parts.port or (443 if parts.scheme.lower() == "https" else 80)
+    host = parts.hostname or ""
+    port = parts.port or (443 if parts.scheme.lower() == "https" else 80)
+    try:
+        ipaddress.ip_address(host)
+        return host, port, True
+    except ValueError:
+        pass
+    if not _NAME.fullmatch(host):
+        raise socket.gaierror(f"refused to look up {host!r}")
+    return host, port, False
 
 
 def _session_for(handler, request):
@@ -88,17 +102,14 @@ def _guarded_send(handler, request, original):
 
     for hop in range(MAX_REDIRECTS + 1):
         try:
-            host, port = _target(request.url)
-            address = pinned_address(host, port)
+            host, port, is_ip = _target(request.url)
+            address = pinned_address(host, port)  # an address literal is checked too; curl looks nothing up for it
         except socket.gaierror as e:  # as urllib reports a refused lookup: a network error, not a crash
             raise TransportError(cause=e) from e
         session = _session_for(handler, request)
         before = session.curl_options
-        session.curl_options = {
-            **before,
-            CurlOpt.RESOLVE: [f"-{host}:{port}", f"{host}:{port}:{address}"],
-            CurlOpt.FOLLOWLOCATION: 0,
-        }
+        pin = {} if is_ip else {CurlOpt.RESOLVE: [f"-{host}:{port}", f"{host}:{port}:{address}"]}
+        session.curl_options = {**before, **pin, CurlOpt.FOLLOWLOCATION: 0}
         try:
             return original(handler, request)
         except HTTPError as e:
