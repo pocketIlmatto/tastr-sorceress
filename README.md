@@ -185,14 +185,18 @@ docker compose pull && docker compose up -d
 
 Or let a tool such as [Watchtower](https://containrrr.dev/watchtower/) do it for you.
 
+The image moved in December 2026 from `ghcr.io/pocketilmatto/tastr-sorceress` to `ghcr.io/tastrhq/tastr-sorceress`,
+with the repository. The old name still pulls but gets no more updates: if your `compose.yaml` still says
+`pocketilmatto`, change that line to the new name, then pull as above.
+
 ## Checking the image
 
-Use only `ghcr.io/pocketilmatto/tastr-sorceress`, never a copy someone passes around: a changed helper holds your
+Use only `ghcr.io/tastrhq/tastr-sorceress`, never a copy someone passes around: a changed helper holds your
 key and could put any audio in your bank. Every image is built by GitHub Actions from this repository and comes
 with a signed build provenance attestation. To check that an image you pulled was built here:
 
 ```sh
-gh attestation verify oci://ghcr.io/pocketilmatto/tastr-sorceress:latest --repo pocketIlmatto/tastr-sorceress
+gh attestation verify oci://ghcr.io/tastrhq/tastr-sorceress:latest --repo TastrHq/tastr-sorceress
 ```
 
 ## With the Tastr app on the same Mac

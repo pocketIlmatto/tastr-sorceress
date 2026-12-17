@@ -36,7 +36,7 @@ concurrency:
   cancel-in-progress: false
 
 env:
-  IMAGE: ghcr.io/pocketilmatto/tastr-sorceress
+  IMAGE: ghcr.io/tastrhq/tastr-sorceress
 
 jobs:
   check:
