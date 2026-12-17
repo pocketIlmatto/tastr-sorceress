@@ -3,7 +3,7 @@
 #   docker build -t my-sorceress .
 # Then use `image: my-sorceress` in compose.yaml. Rebuild it whenever the official image updates
 # (yt-dlp changes often), or pin the base by digest and update that on purpose.
-FROM ghcr.io/pocketilmatto/tastr-sorceress:latest
+FROM ghcr.io/tastrhq/tastr-sorceress:latest
 
 USER root
 

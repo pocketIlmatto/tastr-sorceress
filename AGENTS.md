@@ -20,7 +20,7 @@ account on a Tastr site. The only interface to the site is the HTTP API in [docs
 - Run the tests before pushing: `python -m pip install -e '.[test]'` then `python -m pytest -q`. Never skip, weaken
   or delete a test to get a green run.
 - Never commit secrets, keys, tokens or real people's emails. Tests use made-up keys and example.com addresses.
-- Before pushing, check that `origin` is `pocketIlmatto/tastr-sorceress`.
+- Before pushing, check that `origin` is `TastrHq/tastr-sorceress`.
 
 ## Rules for the helper
 

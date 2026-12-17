@@ -1,7 +1,7 @@
 # Example: copy this file, set TASTR_URL to your Tastr site, then `docker compose up -d`.
 services:
   sorceress:
-    image: ghcr.io/pocketilmatto/tastr-sorceress:latest
+    image: ghcr.io/tastrhq/tastr-sorceress:latest
     restart: unless-stopped
     environment:
       TASTR_URL: https://tastr.example.com  # your Tastr site (https only)
